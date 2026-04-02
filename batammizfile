@@ -1,0 +1,73 @@
+package goseatbookingservice
+// In evaluateMediaConnectionState() - Line ~330
+evaluateMediaConnectionState() {
+  if (!this.rtcPC)
+    return;
+
+  const rtcPcConnectionState = this.rtcPC.connectionState;
+  const iceState = this.rtcPC.iceConnectionState;
+
+  const connectionStates = [rtcPcConnectionState, iceState];
+
+  console.log('[SAFARI-DEBUG] evaluateMediaConnectionState', {
+    browser: SDP_TYPE,
+    rtcPcConnectionState: rtcPcConnectionState,
+    iceState: iceState,
+    signalingState: this.rtcPC.signalingState,
+    wasConnectionEstablished: this.wasConnectionEstablished
+  });
+
+  // ... existing logic ...
+}
+```
+
+## How to Debug with These Logs
+
+### Steps to Reproduce and Analyze:
+
+1. **Open Safari with Console:**
+   - Open Safari Developer Tools (Develop > Show JavaScript Console)
+   - Filter logs by `[SAFARI-DEBUG]`
+
+2. **Join Meeting Scenario:**
+```
+   Participant A (Safari): Join meeting
+   Participant B (Safari): Join meeting
+   Participant C (Any browser): Join meeting
+```
+
+3. **Trigger Screen Share:**
+   - Participant A starts screen sharing
+   - Watch console logs for ALL participants
+
+4. **What to Look For:**
+
+   **On the sharing participant (A):**
+   - Check if `audioContext` is being created (it shouldn't be for Safari)
+   - Look for "updateLocalDesktopStream" logs
+   - Check if audio track replacements are happening
+   - Verify transceiver directions
+
+   **On other Safari participants (B):**
+   - Watch for "REMOTE: Clearing remote main stream!" warnings
+   - Check if `onTrackEvent` is being called
+   - Look for changes in remote track IDs
+   - Check if audio tracks are being lost from `updateRemoteStreams`
+
+### Key Indicators of the Bug:
+
+1. **If you see this pattern, it confirms the bug:**
+```
+   [SAFARI-DEBUG] updateRemoteStreams - audioTracks: 1 (before share)
+   [SAFARI-DEBUG] updateRemoteStreams - audioTracks: 0 (after share starts)
+   [SAFARI-DEBUG] Clearing remote main stream!
+```
+
+2. **Check if `remoteTrackIds.mainAudio` becomes null:**
+```
+   remoteTrackIds: {mainAudio: null, mainVideo: "xxx", content: null}
+```
+
+3. **Check transceiver directions - look for unexpected direction changes:**
+```
+   direction: "recvonly" (should be "sendrecv" for active streams)
